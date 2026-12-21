@@ -1,0 +1,12 @@
+{"meta": {"rc": "ok"}, "data": [
+  {"_id": "64b0c0ffee0000000000aa01", "mac": "AA:BB:CC:00:00:01", "name": "ap-living", "model": "U6LR", "type": "uap",
+   "ip": "10.0.0.11", "state": 1, "adopted": true, "version": "6.6.55", "upgradable": true, "upgrade_to_firmware": "6.7.10",
+   "num_sta": 12, "uptime": 86400, "system-stats": {"cpu": "12.0", "mem": "40.1"},
+   "x_authkey": "deadbeefdeadbeefdeadbeefdeadbeef", "x_has_ssh_hostkey": true, "radio_table": [{"name": "wifi0"}]},
+  {"_id": "64b0c0ffee0000000000aa02", "mac": "aa:bb:cc:00:00:02", "name": "sw-office", "model": "USL16LP", "type": "usw",
+   "ip": "10.0.0.12", "state": 0, "adopted": true, "version": "7.0.50"},
+  {"_id": "64b0c0ffee0000000000aa03", "mac": "aa:bb:cc:00:00:03", "model": "U6Lite", "type": "uap",
+   "ip": "10.0.0.13", "state": 2, "adopted": false},
+  {"_id": "64b0c0ffee0000000000aa04", "mac": "aa:bb:cc:00:00:04", "name": "gateway", "model": "UXG", "type": "ugw",
+   "ip": "10.0.0.1", "state": 1, "adopted": true, "system-stats": {"cpu": "93", "mem": "50"}}
+]}

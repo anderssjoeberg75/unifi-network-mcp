@@ -1,59 +1,91 @@
 # unifi-network-mcp
 
-An [MCP](https://modelcontextprotocol.io) server for the **UniFi Network Controller**.
-It lets an MCP client (Claude Desktop, Claude Code, Freja, …) inspect your UniFi network and
-run guarded management actions.
+An [MCP](https://modelcontextprotocol.io) server for the **UniFi Network Controller**. It lets an MCP client
+(Claude Desktop, Claude Code, Freja, …) inspect your UniFi network and make guarded changes.
 
 Extracted from the UniFi tool in the Freja AI assistant.
+
+## Features
+
+- Works with **UniFi OS** consoles (UDM, UCG, Cloud Key Gen2+) and the **classic** self-hosted controller,
+  detected automatically.
+- Compact, filtered list output (`search`, `limit`, `detail`) so responses fit in the model's context.
+- **Secrets are redacted** (Wi-Fi passphrases, RADIUS/VPN secrets, SSH passwords, device auth keys).
+- **Safe mode**: changes need the user's approval, either asked directly by the client (MCP elicitation)
+  or through a single-use `confirm_token` bound to the exact change.
+- Read-only mode, a blocklist for dangerous raw endpoints, and token auth for the HTTP transport.
 
 ## Tools
 
 | Tool | Kind | What it does |
 |---|---|---|
-| `unifi_query` | read-only | `system_status`, `devices`, `clients`, `wlans`, `networks`, `alerts`, or `api_get` (any GET under `/integration/v1/` or `/api/s/`) |
-| `unifi_health_check` | read-only | Finds devices awaiting adoption, offline devices, firmware upgrades, high CPU/RAM and open alarms, with suggested actions |
-| `unifi_manage` | write | `adopt_device`, `restart_device`, `upgrade_device`, `locate_device`, `block_client`, `unblock_client`, `reconnect_client`, `set_wlan_enabled`, `api_request` (POST/PUT/PATCH/DELETE) |
+| `unifi_query` | read | `system_status`, `devices`, `clients`, `wlans`, `networks`, `alerts`, or `api_get` (any GET under `/integration/v1/` or `/api/s/`) |
+| `unifi_health_check` | read | Devices awaiting adoption, offline devices, firmware upgrades, high CPU/RAM, open alarms, with suggested fixes |
+| `unifi_device_command` | write | `adopt`, `restart`, `upgrade`, `locate_on`, `locate_off` a device by MAC |
+| `unifi_client_command` | write | `block`, `unblock`, `reconnect` a client by MAC |
+| `unifi_set_wlan_enabled` | write | Turn an SSID on or off |
+| `unifi_api_request` | write | Advanced: POST/PUT/PATCH/DELETE under `/integration/v1/` or `/api/s/` |
 
-### Safe mode
+Resources: `unifi://devices`, `unifi://clients`, `unifi://health`. Prompt: `diagnose_network`.
 
-Safe mode is **on** by default: `unifi_manage` without `confirm=true` only returns a preview
-(`status: confirmation_required`) of what would be sent. The client should show it to the user
-and call again with `confirm=true` once they agree. Set `UNIFI_SAFE_MODE=false` to execute directly.
+Write tools are not registered at all when `UNIFI_READ_ONLY=true`.
 
-Raw API calls are limited to paths under `/integration/v1/` and `/api/s/`.
+### How approval works (safe mode)
+
+1. If the client supports MCP elicitation, the server asks the **user** directly ("Allow this UniFi change?
+   restart device aa:bb:…") and only runs the change if they approve.
+2. Otherwise the tool returns `status: confirmation_required`, a preview and a `confirm_token`. The token is
+   valid for 5 minutes (`UNIFI_CONFIRM_TTL`), works once, and only for the identical change. The model must
+   show the preview to the user and call again with the token after they approve.
+
+Set `UNIFI_SAFE_MODE=false` to run changes directly.
+
+### `unifi_api_request` policy
+
+Paths must start with `/integration/v1/` or `/api/s/` and may not contain `..`, `//`, `%`, `?` or `#`.
+Always blocked: `cmd/sitemgr` (admins, sites), `cmd/system` (controller reboot/shutdown), `cmd/backup`,
+`rest/admin`, `setting/mgmt` (SSH credentials) and `setting/super_*` (controller-wide settings).
+Tighten further with `UNIFI_API_REQUEST_ALLOW` (allowed path prefixes) and `UNIFI_API_REQUEST_DENY`
+(extra regex patterns).
 
 ## Authentication
 
-Two APIs are supported:
-
-- **Integration API v1** – set `UNIFI_API_KEY`; used for `/integration/v1/...` paths (`X-API-KEY` header).
-- **Classic controller API** – set `UNIFI_USERNAME` and `UNIFI_PASSWORD` (a local controller account);
-  used for `/api/s/{site}/...` paths via `POST /api/login` session cookie + CSRF token, with automatic
-  re-login when the session expires.
+- **Local account** (`UNIFI_USERNAME` + `UNIFI_PASSWORD`, recommended): session login with CSRF handling and
+  automatic re-login. Create a dedicated local user; give it a read-only role if you only need the read tools.
+- **API key** (`UNIFI_API_KEY`): used for the Integration API (`/integration/v1/...`). Without an account it
+  is also sent on `/api/s/...` calls; if the controller rejects it there you get a clear error and should add
+  an account.
 
 ## Configuration
 
 | Variable | Default | |
 |---|---|---|
-| `UNIFI_HOST` | `https://localhost:8443` | Controller URL |
+| `UNIFI_HOST` | `https://localhost:8443` | Controller URL (UniFi OS: `https://<console-ip>`) |
 | `UNIFI_SITE` | `default` | Site name |
-| `UNIFI_API_KEY` | | Integration API key |
-| `UNIFI_USERNAME` / `UNIFI_PASSWORD` | | Local controller account |
+| `UNIFI_CONTROLLER_TYPE` | `auto` | `auto`, `unifi_os` or `classic` |
+| `UNIFI_USERNAME` / `UNIFI_PASSWORD` | | Local account |
+| `UNIFI_API_KEY` | | API key |
 | `UNIFI_VERIFY_SSL` | `false` | Verify the controller's TLS certificate |
-| `UNIFI_SAFE_MODE` | `true` | Require `confirm=true` for write actions |
+| `UNIFI_CA_BUNDLE` | | Path to a CA file to verify a self-signed controller certificate (implies verification) |
+| `UNIFI_SAFE_MODE` | `true` | Require approval for changes |
+| `UNIFI_CONFIRM_TTL` | `300` | Seconds a `confirm_token` is valid |
+| `UNIFI_READ_ONLY` | `false` | Hide all write tools |
+| `UNIFI_REDACT_SECRETS` | `true` | Redact secrets in responses |
+| `UNIFI_API_REQUEST_ALLOW` / `_DENY` | | Comma-separated policy for `unifi_api_request` |
 | `UNIFI_TIMEOUT` | `15` | Request timeout in seconds |
+| `UNIFI_MCP_HTTP_TOKEN` | | Bearer token for the HTTP transports |
+| `UNIFI_MCP_HTTP_HOST` / `_PORT` | `127.0.0.1` / `8000` | HTTP listen address |
 
-The `FREJA_UNIFI_*` names used by Freja are accepted as fallbacks. See `.env.example`.
+`FREJA_UNIFI_*` names are accepted as fallbacks. See `.env.example`.
 
 ## Install and run
 
 ```bash
-pip install git+https://github.com/anderssjoeberg75/unifi-network-mcp.git
-unifi-mcp                               # stdio (default)
-unifi-mcp --transport streamable-http   # HTTP
+uvx --from git+https://github.com/anderssjoeberg75/unifi-network-mcp unifi-network-mcp
 ```
 
-Requires Python 3.10+ and `mcp>=2`.
+or `pip install git+https://github.com/anderssjoeberg75/unifi-network-mcp`, then `unifi-network-mcp`.
+Requires Python 3.10+.
 
 ### Claude Desktop / Claude Code
 
@@ -61,10 +93,11 @@ Requires Python 3.10+ and `mcp>=2`.
 {
   "mcpServers": {
     "unifi": {
-      "command": "unifi-mcp",
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/anderssjoeberg75/unifi-network-mcp", "unifi-network-mcp"],
       "env": {
-        "UNIFI_HOST": "https://192.168.1.1:8443",
-        "UNIFI_USERNAME": "mcp-readonly",
+        "UNIFI_HOST": "https://192.168.1.1",
+        "UNIFI_USERNAME": "mcp",
         "UNIFI_PASSWORD": "…"
       }
     }
@@ -72,16 +105,29 @@ Requires Python 3.10+ and `mcp>=2`.
 }
 ```
 
-Or with Claude Code: `claude mcp add unifi -e UNIFI_HOST=https://192.168.1.1:8443 -e UNIFI_API_KEY=… -- unifi-mcp`
+### HTTP / Docker
+
+```bash
+UNIFI_MCP_HTTP_TOKEN=change-me unifi-network-mcp --transport streamable-http   # http://127.0.0.1:8000/mcp
+docker build -t unifi-network-mcp .
+docker run -p 8000:8000 -e UNIFI_MCP_HTTP_TOKEN=change-me -e UNIFI_HOST=https://192.168.1.1 \
+  -e UNIFI_USERNAME=mcp -e UNIFI_PASSWORD=… unifi-network-mcp
+```
+
+The server refuses to listen on anything but loopback without `UNIFI_MCP_HTTP_TOKEN`. Clients send
+`Authorization: Bearer <token>`.
 
 ## Development
 
 ```bash
 pip install -e ".[dev]"
 pytest
+ruff check src tests && ruff format --check src tests && mypy src
 ```
 
-## Limitations
+Tests run against a fake controller (`tests/conftest.py`) with synthetic sample responses in `tests/fixtures/`.
 
-- UniFi OS consoles (UDM, UCG, Cloud Key Gen2+) serve the classic API under `/proxy/network/api/...`
-  and log in via `/api/auth/login`; this server currently targets the standalone controller layout.
+## Releasing
+
+Push a tag like `v0.2.0`. `.github/workflows/release.yml` builds and publishes to PyPI once a trusted
+publisher for this repository is configured on pypi.org (environment `pypi`).

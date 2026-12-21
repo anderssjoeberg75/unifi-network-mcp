@@ -1,0 +1,5 @@
+{"meta": {"rc": "ok"}, "data": [
+  {"_id": "64b0c0ffee0000000000bb01", "name": "Home", "enabled": true, "security": "wpapsk", "wpa_mode": "wpa2",
+   "x_passphrase": "correct horse battery staple", "networkconf_id": "64b0c0ffee0000000000cc01"},
+  {"_id": "64b0c0ffee0000000000bb02", "name": "Guest", "enabled": false, "security": "open", "is_guest": true}
+]}

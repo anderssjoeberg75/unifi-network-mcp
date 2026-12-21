@@ -1,0 +1,4 @@
+{"meta": {"rc": "ok"}, "data": [
+  {"_id": "64b0c0ffee0000000000dd01", "key": "EVT_GW_WANTransition", "msg": "WAN failover to backup", "archived": false},
+  {"_id": "64b0c0ffee0000000000dd02", "key": "EVT_AP_Lost_Contact", "msg": "old", "archived": true}
+]}
