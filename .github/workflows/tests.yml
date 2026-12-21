@@ -1,6 +1,19 @@
 name: tests
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests
+      - run: ruff format --check src tests
+      - run: mypy src
   test:
     runs-on: ubuntu-latest
     strategy:
@@ -13,3 +26,13 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
       - run: pytest -q
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t unifi-network-mcp:ci .
+      - name: Refuses to start on 0.0.0.0 without a token
+        run: |
+          if docker run --rm unifi-network-mcp:ci; then echo "should have refused"; exit 1; fi
+      - name: Package imports
+        run: docker run --rm --entrypoint python unifi-network-mcp:ci -c "import unifi_network_mcp.server"
