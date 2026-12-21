@@ -1,4 +1,4 @@
-# unifi-mcp
+# unifi-network-mcp
 
 An [MCP](https://modelcontextprotocol.io) server for the **UniFi Network Controller**.
 It lets an MCP client (Claude Desktop, Claude Code, Freja, …) inspect your UniFi network and
