@@ -48,7 +48,7 @@ The `FREJA_UNIFI_*` names used by Freja are accepted as fallbacks. See `.env.exa
 ## Install and run
 
 ```bash
-pip install git+https://github.com/anderssjoeberg75/unifi-mcp.git
+pip install git+https://github.com/anderssjoeberg75/unifi-network-mcp.git
 unifi-mcp                               # stdio (default)
 unifi-mcp --transport streamable-http   # HTTP
 ```
