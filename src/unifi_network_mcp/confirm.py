@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import threading
 import time
 from typing import Any, Callable, Dict, Optional
 
@@ -17,6 +18,7 @@ class ConfirmationStore:
         self._key = secrets.token_bytes(32)
         self._ttl = ttl
         self._clock = clock
+        self._lock = threading.Lock()
         self._used: Dict[str, float] = {}
 
     @staticmethod
@@ -33,9 +35,7 @@ class ConfirmationStore:
         return f"{expiry}.{nonce}.{self._sign(expiry, nonce, action, payload)}"
 
     def consume(self, token: str, action: str, payload: Dict[str, Any]) -> Optional[str]:
-        """Return None when the token is valid (and mark it used), else the reason it is not."""
-        now = self._clock()
-        self._used = {n: exp for n, exp in self._used.items() if exp > now}
+        """Return None when the token is valid (and mark it used atomically), else the reason it is not."""
         try:
             expiry_s, nonce, sig = token.split(".")
             expiry = int(expiry_s)
@@ -43,9 +43,14 @@ class ConfirmationStore:
             return "malformed confirm_token."
         if not hmac.compare_digest(sig, self._sign(expiry, nonce, action, payload)):
             return "confirm_token does not match this action and payload; preview it again."
-        if expiry < now:
-            return "confirm_token has expired; preview the action again."
-        if nonce in self._used:
-            return "confirm_token was already used; preview the action again."
-        self._used[nonce] = float(expiry)
-        return None
+        with self._lock:
+            now = self._clock()
+            expired = [n for n, exp in self._used.items() if exp <= now]
+            for n in expired:
+                del self._used[n]
+            if expiry < now:
+                return "confirm_token has expired; preview the action again."
+            if nonce in self._used:
+                return "confirm_token was already used; preview the action again."
+            self._used[nonce] = float(expiry)
+            return None
