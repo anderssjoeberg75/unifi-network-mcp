@@ -255,13 +255,26 @@ def create_server(settings: Optional[UniFiSettings] = None, client: Optional[Uni
     return mcp
 
 
+_VALID_LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
+
+
+def configure_logging(level_name: Optional[str] = None) -> str:
+    """Configure stderr logging safely and clamp HTTP transport loggers to avoid leaking auth headers (#42)."""
+    raw = (os.environ.get("UNIFI_LOG_LEVEL", "INFO") if level_name is None else level_name).strip().upper()
+    level = raw if raw in _VALID_LOG_LEVELS else "INFO"
+    logging.basicConfig(level=level)  # logs go to stderr
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+    return level
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="UniFi Network Controller MCP server")
     parser.add_argument("--transport", choices=["stdio", "streamable-http", "sse"], default="stdio")
     parser.add_argument("--host", default=os.environ.get("UNIFI_MCP_HTTP_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("UNIFI_MCP_HTTP_PORT", "8000")))
     args = parser.parse_args()
-    logging.basicConfig(level=os.environ.get("UNIFI_LOG_LEVEL", "INFO").upper())  # logs go to stderr
+    configure_logging()
 
     server = create_server()
     if args.transport == "stdio":
