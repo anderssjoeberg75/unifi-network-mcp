@@ -62,6 +62,10 @@ def _approver_from(outcome: Any) -> Optional[Approver]:
     return approve
 
 
+def _json(res: Dict[str, Any]) -> str:
+    return json.dumps(res, indent=2, default=str)
+
+
 def create_server(settings: Optional[UniFiSettings] = None, client: Optional[UniFiClient] = None) -> MCPServer:
     settings = settings or (client.settings if client else UniFiSettings.from_env())
     client = client or UniFiClient(settings)
@@ -221,26 +225,23 @@ def create_server(settings: Optional[UniFiSettings] = None, client: Optional[Uni
             )
 
     # -- resources ------------------------------------------------------------------
-    async def _json(res: Dict[str, Any]) -> str:
-        return json.dumps(res, indent=2, default=str)
-
     @mcp.resource(
         "unifi://devices", name="devices", description="Summary of UniFi devices.", mime_type="application/json"
     )
     async def devices_resource() -> str:
-        return await _json(await ops.query("devices", limit=500))
+        return _json(await ops.query("devices", limit=500))
 
     @mcp.resource(
         "unifi://clients", name="clients", description="Summary of connected clients.", mime_type="application/json"
     )
     async def clients_resource() -> str:
-        return await _json(await ops.query("clients", limit=500))
+        return _json(await ops.query("clients", limit=500))
 
     @mcp.resource(
         "unifi://health", name="health", description="Current UniFi health findings.", mime_type="application/json"
     )
     async def health_resource() -> str:
-        return await _json(await ops.health_check())
+        return _json(await ops.health_check())
 
     # -- prompts --------------------------------------------------------------------
     @mcp.prompt(name="diagnose_network", description="Diagnose the UniFi network and propose fixes.")

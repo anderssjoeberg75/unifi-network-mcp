@@ -1,5 +1,6 @@
 """MCP-level tests over an in-memory client session."""
 
+import inspect
 import json
 
 import httpx
@@ -11,7 +12,7 @@ from conftest import FakeController
 from unifi_network_mcp.client import UniFiClient
 from unifi_network_mcp.config import UniFiSettings
 from unifi_network_mcp.http_auth import BearerTokenMiddleware, check_http_exposure
-from unifi_network_mcp.server import create_server
+from unifi_network_mcp.server import _json, create_server
 
 WRITE_TOOLS = {"unifi_device_command", "unifi_client_command", "unifi_set_wlan_enabled", "unifi_api_request"}
 
@@ -51,10 +52,22 @@ async def test_query_returns_structured_content():
     assert res.structured_content["data"]["returned"] == 2
 
 
+def test_json_helper_is_synchronous_and_formats_json():
+    """_json performs pure json.dumps serialization and should be synchronous, not async (#47)."""
+    assert not inspect.iscoroutinefunction(_json)
+    rendered = _json({"ok": True, "count": 2, "obj": object()})
+    parsed = json.loads(rendered)
+    assert parsed["ok"] is True
+    assert parsed["count"] == 2
+    assert isinstance(parsed["obj"], str)
+    assert "\n  " in rendered
+
+
 async def test_resource_read():
     async with Client(_server(FakeController())) as client:
-        res = await client.read_resource("unifi://health")
-    assert json.loads(res.contents[0].text)["ok"] is True
+        for uri in ("unifi://devices", "unifi://clients", "unifi://health"):
+            res = await client.read_resource(uri)
+            assert json.loads(res.contents[0].text)["ok"] is True
 
 
 async def test_preview_without_elicitation_support():
